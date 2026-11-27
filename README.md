@@ -224,6 +224,8 @@ outputs are committed; rerun the script only when the art changes.
   to `rudder.log.1`. Read it first when something misbehaves.
 - `RUDDER_LOG=1` mirrors the same lines to stderr.
 - `Rudder --snapshot <dir>` renders the panel and the unlock overlay to PNGs.
+- `Rudder crashes list` prints this machine's crash reports nobody has marked
+  fixed, grouped by where they happened, newest first.
 
 ## Publishing contexts from an app
 

@@ -2765,6 +2765,10 @@ int main(int argc, char* argv[])
     if (auto handlerExitCode = pondcrashreports::runCrashHandlerIfRequested(argc, argv))
         return *handlerExitCode;
 
+    if (auto crashesExitCode = pondcrashreports::runCrashesCommandIfRequested(
+            {.appName = "Rudder"}, argc, argv))
+        return *crashesExitCode;
+
     if (argc == 3 && std::string {argv[1]} == "--snapshot")
         return snapshot(argv[2]);
 
