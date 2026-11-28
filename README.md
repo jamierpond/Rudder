@@ -88,7 +88,7 @@ says so, and a button in the preview pane opens the Permissions… panel.
 
 The Permissions… panel (tray menu) lists both grants with their live state.
 It sets each one up, resets them all, and relaunches Rudder after a reset or
-once Screen Recording is on but not yet in force. From a shell,
+after its Screen Recording button opened System Settings. From a shell,
 `Rudder --reset-permissions [service]` runs `tccutil reset <service>` (All
 when left out) for Rudder's bundle id.
 

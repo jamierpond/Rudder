@@ -55,16 +55,6 @@ struct SettingsModel
     std::string error;
 };
 
-// Whether window previews can show a snapshot, as far as Screen Recording goes.
-enum class ScreenRecordingState
-{
-    allowed,
-    // Off in System Settings, or on but tied to an older build of Rudder.
-    missing,
-    // On in System Settings; this process gets it only once it relaunches.
-    waitingForRelaunch
-};
-
 using IconLookup =
     std::function<const eacp::Graphics::Image&(const std::string& appId)>;
 
@@ -129,15 +119,14 @@ public:
                     bool shown,
                     bool trusted);
 
-    // Shows the Screen Recording button, worded for `state`, unless allowed.
-    void setScreenRecordingState(ScreenRecordingState state);
+    void setScreenRecordingButtonShown(bool shouldShow);
 
     void paint(eacp::UI::Graphics& g) override;
     void resized() override;
 
     ResultsList* icons = nullptr;
     eacp::UI::Button grant {"Allow Accessibility for live preview"};
-    eacp::UI::Button screenRecording;
+    eacp::UI::Button screenRecording {"Allow Screen Recording for window previews…"};
 
 private:
     std::string title;
@@ -343,7 +332,7 @@ public:
     bool permissionsShown() const { return root.permissions.isShown(); }
 
     // The preview pane's Screen Recording button opens the Permissions… panel.
-    void setScreenRecordingState(ScreenRecordingState state);
+    void setScreenRecordingButtonShown(bool shouldShow);
 
     void setModel(const PanelModel& model);
     void setSettings(const SettingsModel& model);

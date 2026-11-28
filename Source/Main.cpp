@@ -1282,7 +1282,7 @@ struct RudderApp
         origin = platform::frontmostApp();
         screenRecordingCheckedThisSummon = false;
         panel.setFooterHint({});
-        panel.setScreenRecordingState(ScreenRecordingState::allowed);
+        panel.setScreenRecordingButtonShown(false);
         lateRaise.reset();
         focusedAtSummon = providers.focusedContexts();
         previewUndo.reset(focusedAtSummon);
@@ -1650,7 +1650,7 @@ struct RudderApp
     // Checked at the first preview of each summon. macOS gives a running
     // Rudder a new Screen Recording grant only once it relaunches, so the
     // footer and the preview pane's button lead to the Permissions… panel,
-    // which offers the relaunch.
+    // which opens the Settings pane and then offers the relaunch.
     bool isScreenRecordingAllowedThisSummon()
     {
         if (screenRecordingCheckedThisSummon)
@@ -1667,22 +1667,8 @@ struct RudderApp
 
     void explainMissingScreenRecording()
     {
-        const auto isWaitingForRelaunch =
-            pond::permissions::platform::isGrantedButWaitingForRelaunch(
-                pond::permissions::Kind::screenRecording);
-
-        logEvent("preview.no-screen-recording",
-                 {{"waiting-for-relaunch", isWaitingForRelaunch}});
-
-        if (isWaitingForRelaunch)
-        {
-            panel.setScreenRecordingState(ScreenRecordingState::waitingForRelaunch);
-            panel.setFooterHint("Screen Recording is on, but macOS gives it to Rudder only "
-                                "after a relaunch: press Relaunch Rudder on the right.");
-            return;
-        }
-
-        panel.setScreenRecordingState(ScreenRecordingState::missing);
+        logEvent("preview.no-screen-recording");
+        panel.setScreenRecordingButtonShown(true);
         panel.setFooterHint("Window previews need Screen Recording: press Allow Screen "
                             "Recording on the right.");
     }

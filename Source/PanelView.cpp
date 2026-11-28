@@ -325,15 +325,9 @@ void PreviewPane::setPreview(const RudderItem* item,
     repaint();
 }
 
-void PreviewPane::setScreenRecordingState(ScreenRecordingState state)
+void PreviewPane::setScreenRecordingButtonShown(bool shouldShow)
 {
-    screenRecording.setVisible(state != ScreenRecordingState::allowed);
-
-    if (state == ScreenRecordingState::waitingForRelaunch)
-        screenRecording.setText("Relaunch Rudder for window previews…");
-    else
-        screenRecording.setText("Allow Screen Recording for window previews…");
-
+    screenRecording.setVisible(shouldShow);
     resized();
 }
 
@@ -900,9 +894,9 @@ void PanelView::focusPageUnderPermissions()
         root.switcher.query.grabKeyboardFocus();
 }
 
-void PanelView::setScreenRecordingState(ScreenRecordingState state)
+void PanelView::setScreenRecordingButtonShown(bool shouldShow)
 {
-    root.switcher.preview.setScreenRecordingState(state);
+    root.switcher.preview.setScreenRecordingButtonShown(shouldShow);
 }
 
 void PanelView::setAccessibilityGate(bool show)
