@@ -73,19 +73,24 @@ export async function main(fn) {
   }
 }
 
-// Rudder as the dev scripts see it: which privacy grants a dev launch resets.
+// Rudder as the dev scripts see it: which privacy grants (tccutil service
+// names) a dev launch or a new signing identity resets.
 export const RUDDER = {
   bundleId: 'audio.pond.rudder',
-  devResetsPrivacy: ['Accessibility'],
+  devResetsPrivacy: ['Accessibility', 'ScreenCapture'],
 };
 
 /** Every dev build is ad-hoc signed with a fresh cdhash, so macOS keeps the
  *  old privacy grant switched on in System Settings while refusing it to the
- *  new binary. Resetting before launch makes the app ask again for real. */
-export async function resetDevPrivacyGrants(app) {
+ *  new binary. Resetting before launch makes the app ask again for real.
+ *  The app resets itself (`Rudder --reset-permissions <service>`, the same
+ *  code as Reset all permissions… in the tray menu). The grants belong to the
+ *  bundle id, so this resets them for the installed Rudder as well. */
+export async function resetDevPrivacyGrants(app, appBundle) {
   if (process.platform !== 'darwin' || !app.bundleId) return;
+  const executable = join(appBundle, 'Contents', 'MacOS', 'Rudder');
   for (const service of app.devResetsPrivacy) {
     console.log(`[run] resetting ${service} for ${app.bundleId}`);
-    await run('tccutil', ['reset', service, app.bundleId], { allowFail: true });
+    await run(executable, ['--reset-permissions', service], { allowFail: true });
   }
 }

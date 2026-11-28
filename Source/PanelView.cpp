@@ -26,6 +26,17 @@ const auto dimText = Color(1.f, 1.f, 1.f, 0.45f);
 const auto selection = Color(0.35f, 0.51f, 1.f, 0.30f);
 const auto accent = Color(0.35f, 0.51f, 1.f, 1.f);
 const auto panelEdge = Color(1.f, 1.f, 1.f, 0.12f);
+const auto grantedGreen = Color(0.39f, 0.83f, 0.49f, 1.f);
+const auto errorRed = Color(0.88f, 0.39f, 0.36f, 1.f);
+const auto pendingAmber = Color(0.95f, 0.75f, 0.35f, 1.f);
+const auto faintText = Color(1.f, 1.f, 1.f, 0.3f);
+
+const pond::PermissionsPanelColours permissionsPanelColours {
+    text, panelBackground, selection, grantedGreen, errorRed, pendingAmber, accent, dimText, faintText};
+
+constexpr auto previewButtonHeight = 28.f;
+constexpr auto previewButtonInset = 14.f;
+constexpr auto previewButtonGap = 8.f;
 
 // The window's corner radius (panelWindowOptions in Main.cpp).
 constexpr auto panelCornerRadius = 14.f;
@@ -295,7 +306,9 @@ bool ResultsList::mouseWheelMove(const UI::MouseEvent& event)
 PreviewPane::PreviewPane()
 {
     addAndMakeVisible(grant);
+    addAndMakeVisible(screenRecording);
     grant.setVisible(false);
+    screenRecording.setVisible(false);
 }
 
 void PreviewPane::setPreview(const RudderItem* item,
@@ -308,12 +321,35 @@ void PreviewPane::setPreview(const RudderItem* item,
     windows = std::move(windowsToShow);
     shown = snapshotShown;
     grant.setVisible(!trusted);
+    resized();
     repaint();
+}
+
+void PreviewPane::setScreenRecordingState(ScreenRecordingState state)
+{
+    screenRecording.setVisible(state != ScreenRecordingState::allowed);
+
+    if (state == ScreenRecordingState::waitingForRelaunch)
+        screenRecording.setText("Relaunch Rudder for window previews…");
+    else
+        screenRecording.setText("Allow Screen Recording for window previews…");
+
+    resized();
 }
 
 void PreviewPane::resized()
 {
-    grant.setBounds(getLocalBounds().inset(14.f, 0.f).fromBottom(28.f, 14.f));
+    auto buttons = getLocalBounds().inset(previewButtonInset, 0.f);
+    buttons.removeFromBottom(previewButtonInset);
+
+    for (auto* button: {&grant, &screenRecording})
+    {
+        if (!button->isVisible())
+            continue;
+
+        button->setBounds(buttons.removeFromBottom(previewButtonHeight));
+        buttons.removeFromBottom(previewButtonGap);
+    }
 }
 
 void PreviewPane::paint(UI::Graphics& g)
@@ -491,7 +527,7 @@ SettingsPage::SettingsPage()
 {
     title.setFontSize(15.f);
     title.setFontStyle(Text::FontStyle::Bold);
-    error.setColour(Color(0.88f, 0.39f, 0.36f, 1.f));
+    error.setColour(errorRed);
     error.setFontSize(12.f);
 
     for (auto* caption: {&summonCaption,
@@ -570,7 +606,7 @@ void DragTile::paint(UI::Graphics& g)
 
     g.setColour(Color(1.f, 1.f, 1.f, 0.04f));
     g.fillRoundedRect(bounds, 14.f);
-    g.setColour(Color(0.39f, 0.83f, 0.49f, 0.8f));
+    g.setColour(grantedGreen.withAlpha(0.8f));
     g.drawRoundedRect(bounds.inset(0.5f), 14.f, 1.f);
 
     if (icon == nullptr)
@@ -756,13 +792,15 @@ void GrabHandle::mouseDoubleClick(const UI::MouseEvent& event)
 }
 
 PanelRoot::PanelRoot()
+    : permissions(rudder::permissions::makePermissionsPanelSettings(permissionsPanelColours))
 {
     // eacp components start visible, so the two that wait are hidden here.
     // The grip and the handle last: topmost, so the edge band and the top
     // strip are theirs everywhere, the handle over the grip.
-    addChildren({switcher, settings, overlay, grip, handle});
+    addChildren({switcher, settings, overlay, permissions, grip, handle});
     settings.setVisible(false);
     overlay.setVisible(false);
+    permissions.setVisible(false);
 
     grip.onFrameDrag = [this](auto phase, auto edges, auto at)
     { onFrameDrag(phase, edges, at); };
@@ -775,6 +813,7 @@ void PanelRoot::resized()
     switcher.setBounds(getLocalBounds());
     settings.setBounds(getLocalBounds());
     overlay.setBounds(getLocalBounds());
+    permissions.setBounds(getLocalBounds());
     grip.setBounds(getLocalBounds());
     handle.setBounds(getLocalBounds());
 }
@@ -809,6 +848,7 @@ PanelView::PanelView()
     switcher.list.iconFor = [this](const std::string& id) -> const Graphics::Image&
     { return iconFor(id); };
     switcher.preview.grant.onClick = [this] { onRequestAccessibility(); };
+    switcher.preview.screenRecording.onClick = [this] { showPermissions(false); };
 
     auto& settings = root.settings;
     settings.summonChord.onClick = [this] { startCapture("summon"); };
@@ -824,6 +864,13 @@ PanelView::PanelView()
     root.overlay.openSettings.onClick = [this] { onRequestAccessibility(); };
     root.overlay.resetPermissions.onClick = [this] { onResetPermissions(); };
 
+    root.permissions.onClosed = [this]
+    {
+        root.permissions.setVisible(false);
+        focusPageUnderPermissions();
+    };
+    root.permissions.onRelaunch = [this] { onRelaunch(); };
+
     root.onFrameDrag = [this](auto phase, auto edges, auto at)
     { onFrameDrag(phase, edges, at); };
 }
@@ -832,6 +879,30 @@ void PanelView::setPermissionsResettable(bool can)
 {
     root.overlay.resetPermissions.setVisible(can);
     root.overlay.resized();
+}
+
+void PanelView::showPermissions(bool confirmReset)
+{
+    root.permissions.setVisible(true);
+    root.switcher.query.giveAwayKeyboardFocus();
+    root.permissions.show(confirmReset);
+}
+
+void PanelView::closePermissions()
+{
+    if (permissionsShown())
+        root.permissions.close();
+}
+
+void PanelView::focusPageUnderPermissions()
+{
+    if (!settingsOpen() && !accessibilityGateShown())
+        root.switcher.query.grabKeyboardFocus();
+}
+
+void PanelView::setScreenRecordingState(ScreenRecordingState state)
+{
+    root.switcher.preview.setScreenRecordingState(state);
 }
 
 void PanelView::setAccessibilityGate(bool show)
@@ -932,7 +1003,7 @@ void PanelView::updateFooter()
 
     if (!footerError.empty())
     {
-        footer.setColour(Color(0.88f, 0.39f, 0.36f, 1.f));
+        footer.setColour(errorRed);
         footer.setText(footerError);
         return;
     }
@@ -1276,6 +1347,12 @@ void PanelView::keyDown(const Graphics::KeyEvent& event)
     }
 
     auto key = event.keyCode;
+
+    if (permissionsShown())
+    {
+        root.permissions.keyDown(event);
+        return;
+    }
 
     if (accessibilityGateShown())
     {

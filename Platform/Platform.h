@@ -152,29 +152,6 @@ void stopWatchingWindows();
 // instead.
 bool focusWindow(const RunningApp& app, const std::string& windowId, bool unminimize);
 
-// Whether Rudder may drive other apps' windows. `prompt` shows the system
-// dialog that sends the user to System Settings.
-bool accessibilityTrusted(bool prompt);
-
-// Privacy & Security > Accessibility in System Settings.
-bool openAccessibilitySettings();
-
-// Whether the unlock screen offers "Reset permissions" (macOS only: Windows
-// has no grants to go stale).
-bool canResetPermissions();
-
-// Forgets Rudder's stale privacy grants, asks for Accessibility again and
-// opens its pane. The caller goes on polling for the grant as before.
-void resetPermissions();
-
-// What the user drags into the Accessibility list to grant Rudder.
-std::string appBundlePath();
-
-// Starts an OS file drag of `path` out of `view`, from the mouse-down being
-// handled right now -- so it can land in another app (the Accessibility
-// list). The drag image is the file's Finder icon.
-bool startFileDrag(eacp::Graphics::View& view, const std::string& path);
-
 struct WorkspaceEvents
 {
     std::function<void(const RunningApp&)> onActivated = [](auto&) {};

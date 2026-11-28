@@ -2,6 +2,7 @@
 
 #include "Items.h"
 #include "LineEdit.h"
+#include "RudderPermissions.h"
 
 #include <cstdint>
 
@@ -52,6 +53,16 @@ struct SettingsModel
 
     bool accessibilityTrusted = false;
     std::string error;
+};
+
+// Whether window previews can show a snapshot, as far as Screen Recording goes.
+enum class ScreenRecordingState
+{
+    allowed,
+    // Off in System Settings, or on but tied to an older build of Rudder.
+    missing,
+    // On in System Settings; this process gets it only once it relaunches.
+    waitingForRelaunch
 };
 
 using IconLookup =
@@ -118,11 +129,15 @@ public:
                     bool shown,
                     bool trusted);
 
+    // Shows the Screen Recording button, worded for `state`, unless allowed.
+    void setScreenRecordingState(ScreenRecordingState state);
+
     void paint(eacp::UI::Graphics& g) override;
     void resized() override;
 
     ResultsList* icons = nullptr;
     eacp::UI::Button grant {"Allow Accessibility for live preview"};
+    eacp::UI::Button screenRecording;
 
 private:
     std::string title;
@@ -295,6 +310,7 @@ public:
     SwitcherPage switcher;
     SettingsPage settings;
     AccessibilityOverlay overlay;
+    pond::PermissionsPanel permissions;
     EdgeGrip grip;
     GrabHandle handle;
 
@@ -319,6 +335,15 @@ public:
     // The unlock overlay over everything, while the grant is missing.
     void setAccessibilityGate(bool show);
     bool accessibilityGateShown() const { return root.overlay.isVisible(); }
+
+    // Rudder's Permissions… panel over everything; `confirmReset` opens it on
+    // the reset confirmation.
+    void showPermissions(bool confirmReset);
+    void closePermissions();
+    bool permissionsShown() const { return root.permissions.isShown(); }
+
+    // The preview pane's Screen Recording button opens the Permissions… panel.
+    void setScreenRecordingState(ScreenRecordingState state);
 
     void setModel(const PanelModel& model);
     void setSettings(const SettingsModel& model);
@@ -385,6 +410,9 @@ public:
     void setPermissionsResettable(bool can);
     std::function<void()> onResetPermissions = [] {};
 
+    // The Permissions… panel's Relaunch Rudder.
+    std::function<void()> onRelaunch = [] {};
+
     // The overlay's icon was pressed: start the bundle drag, open the pane.
     std::function<void()> onUnlockDrag = [] {};
     std::function<void()> onCloseSettings = [] {};
@@ -425,6 +453,7 @@ private:
                                    const std::string& label) const;
     void recordChord(const eacp::Graphics::KeyEvent& event);
     void showPage(bool showSettings);
+    void focusPageUnderPermissions();
 
     PanelRoot root;
     void updateFooter();

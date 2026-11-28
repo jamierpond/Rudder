@@ -1,5 +1,4 @@
 #include "Platform.h"
-#include "Permissions.h"
 
 #include <RudderProtocol.h>
 
@@ -1308,34 +1307,6 @@ bool focusWindow(const RunningApp& app, const std::string& windowId, bool unmini
         activateApp(app);
 
     return true;
-}
-
-bool accessibilityTrusted(bool prompt)
-{
-    return ui_automation::isAccessibilityTrusted(prompt);
-}
-
-bool openAccessibilitySettings()
-{
-    return ui_automation::openAccessibilitySettings();
-}
-
-bool canResetPermissions()
-{
-    return ui_automation::canResetPrivacyGrants();
-}
-
-void resetPermissions() {}
-
-std::string appBundlePath()
-{
-    return ui_automation::currentAppBundlePath();
-}
-
-// Only the macOS unlock overlay drags a file out, and it never shows here.
-bool startFileDrag(eacp::Graphics::View&, const std::string&)
-{
-    return false;
 }
 
 void observeWorkspace(WorkspaceEvents events)

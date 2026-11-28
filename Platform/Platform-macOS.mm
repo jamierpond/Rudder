@@ -1,5 +1,4 @@
 #include "Platform.h"
-#include "Permissions.h"
 
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
@@ -25,19 +24,6 @@
 #include <optional>
 #include <set>
 #include <utility>
-
-// Offers the dragged file for copy or link -- what Finder and System
-// Settings' privacy lists accept from another app.
-@interface RudderFileDragSource : NSObject <NSDraggingSource>
-@end
-
-@implementation RudderFileDragSource
-- (NSDragOperation)draggingSession:(NSDraggingSession*)session
-    sourceOperationMaskForDraggingContext:(NSDraggingContext)context
-{
-    return NSDragOperationCopy | NSDragOperationLink | NSDragOperationGeneric;
-}
-@end
 
 namespace rudder::platform
 {
@@ -1858,58 +1844,6 @@ void previewApp(const RunningApp& app,
                            report(result, image, frame);
                          });
                    });
-}
-
-bool accessibilityTrusted(bool prompt)
-{
-    return ui_automation::isAccessibilityTrusted(prompt);
-}
-
-bool openAccessibilitySettings()
-{
-    return ui_automation::openAccessibilitySettings();
-}
-
-bool canResetPermissions()
-{
-    return ui_automation::canResetPrivacyGrants();
-}
-
-void resetPermissions()
-{
-    ui_automation::resetPrivacyGrants();
-    // Re-adds Rudder to the list against this binary's signature, switched off.
-    ui_automation::isAccessibilityTrusted(true);
-    ui_automation::openAccessibilitySettings();
-}
-
-std::string appBundlePath()
-{
-    return ui_automation::currentAppBundlePath();
-}
-
-bool startFileDrag(eacp::Graphics::View& view, const std::string& path)
-{
-    auto* nsView = (__bridge NSView*) view.getHandle();
-    auto* event = NSApp.currentEvent;
-
-    if (nsView == nil || event == nil || path.empty())
-        return false;
-
-    static auto* source = [RudderFileDragSource new];
-
-    auto* filePath = [NSString stringWithUTF8String:path.c_str()];
-    auto* item = [[NSDraggingItem alloc]
-        initWithPasteboardWriter:[NSURL fileURLWithPath:filePath]];
-
-    auto* image = [NSWorkspace.sharedWorkspace iconForFile:filePath];
-    image.size = NSMakeSize(64, 64);
-
-    auto at = [nsView convertPoint:event.locationInWindow fromView:nil];
-    [item setDraggingFrame:NSMakeRect(at.x - 32, at.y - 32, 64, 64) contents:image];
-
-    return [nsView beginDraggingSessionWithItems:@[item] event:event source:source]
-           != nil;
 }
 
 void observeWorkspace(WorkspaceEvents events)

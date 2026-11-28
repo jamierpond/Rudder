@@ -11,8 +11,8 @@
 //
 // The bundle is signed with a self-signed "Rudder Local Signing" identity,
 // made once in its own keychain and reused: the designated requirement then
-// stays the same across installs, so the Accessibility grant survives. It's
-// reset only when the requirement changes (first install, a recreated
+// stays the same across installs, so the Accessibility and Screen Recording
+// grants survive. They're reset only when the requirement changes (first install, a recreated
 // certificate, an ad-hoc copy installed before). No Apple certificate needed.
 //
 // The Release tree is always reconfigured; deps stay at the commits in
@@ -247,9 +247,9 @@ await main(async () => {
 
   if (before !== after) {
     console.log('[install] signing identity changed');
-    await resetDevPrivacyGrants(RUDDER);
+    await resetDevPrivacyGrants(RUDDER, APP);
   } else {
-    console.log('[install] same signing identity: keeping the Accessibility grant');
+    console.log('[install] same signing identity: keeping the Accessibility and Screen Recording grants');
   }
 
   await writeCommandLauncher(COMMAND_LAUNCHER, APP);

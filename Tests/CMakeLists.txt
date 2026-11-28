@@ -38,9 +38,10 @@ if (APPLE)
     target_sources(RudderTests PRIVATE
             PanelKeysTests-macOS.cpp
             ../Source/Icon.cpp
-            ../Source/PanelView.cpp)
+            ../Source/PanelView.cpp
+            ../Source/RudderPermissions.cpp)
     target_include_directories(RudderTests PRIVATE ../Source)
-    target_link_libraries(RudderTests PRIVATE eacp-ui SearchKeys)
+    target_link_libraries(RudderTests PRIVATE eacp-ui PermissionsPanel SearchKeys)
 endif ()
 
 if (WIN32)

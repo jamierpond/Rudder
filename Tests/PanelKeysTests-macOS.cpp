@@ -114,3 +114,24 @@ auto tPanelCycleChords = test(
     check(reversePresses == 1);
     check(panel.getQueryText().empty());
 };
+
+auto tPermissionsPanelTakesKeys = test("PanelKeys/the Permissions panel takes every key, and Esc closes only it") = []
+{
+    auto panel = PanelView {};
+    auto cancels = 0;
+    panel.onCancel = [&] { ++cancels; };
+    panel.reset(false);
+
+    panel.showPermissions(false);
+    check(panel.permissionsShown());
+
+    typeText(panel, "hello");
+    check(panel.getQueryText().empty(), "letters go to the Permissions panel, not the query");
+
+    panel.keyDown(makeEscapeKey());
+    check(!panel.permissionsShown());
+    check(cancels == 0, "the switcher stays open");
+
+    typeText(panel, "hi");
+    check(panel.getQueryText() == "hi", "the query has the keyboard again");
+};

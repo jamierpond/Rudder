@@ -21,6 +21,7 @@
 #include "Ranking.h"
 #include "RenamedAppIds.h"
 #include "Renames.h"
+#include "RudderPermissions.h"
 #include "Slots.h"
 #include "Web.h"
 
@@ -269,8 +270,8 @@ struct RudderApp
         serveContexts();
 
         // As Tamby does: a launch without the grant opens the pane for it.
-        if (!platform::accessibilityTrusted(false))
-            platform::openAccessibilitySettings();
+        if (!permissions::isAccessibilityTrusted())
+            permissions::openAccessibilitySettings();
 
         platform::announceStarted();
         probeIfAsked();
@@ -402,22 +403,29 @@ struct RudderApp
             publishSettings();
         };
 
-        panel.onRequestAccessibility = [] { platform::openAccessibilitySettings(); };
+        panel.onRequestAccessibility = [] { permissions::openAccessibilitySettings(); };
 
         // A stale grant (on in the list, pinned to an old signature) never
         // turns into trust: forget it and ask again. The gate keeps polling.
-        panel.setPermissionsResettable(platform::canResetPermissions());
+        panel.setPermissionsResettable(permissions::canResetPermissions());
         panel.onResetPermissions = []
         {
-            logEvent("settings.reset-permissions");
-            platform::resetPermissions();
+            auto error = std::string {};
+            auto isReset = permissions::resetAllPermissionsAndAskForAccessibility(error);
+            logEvent("settings.reset-permissions", {{"reset", isReset}, {"error", error}});
         };
 
         // Starting the drag opens the pane, so the list is there to drop on.
         panel.onUnlockDrag = [this]
         {
-            platform::startFileDrag(panel, platform::appBundlePath());
-            platform::openAccessibilitySettings();
+            pond::permissions::platform::startAppDrag(panel);
+            permissions::openAccessibilitySettings();
+        };
+
+        panel.onRelaunch = []
+        {
+            logEvent("permissions.relaunch");
+            permissions::relaunchRudder();
         };
 
         panel.onCloseSettings = [this]
@@ -457,9 +465,24 @@ struct RudderApp
         auto menu = Menu();
         menu.add(MenuItem::withAction("Open Rudder", [this] { reveal(false, "tray"); }));
         menu.add(MenuItem::withAction("Settings…", [this] { reveal(true, "tray"); }));
+
+        if (permissions::canResetPermissions())
+        {
+            menu.add(MenuItem::withAction("Permissions…", [this] { revealPermissions(false); }));
+            menu.add(MenuItem::withAction("Reset all permissions…",
+                                          [this] { revealPermissions(true); }));
+        }
+
         menu.addSeparator();
         menu.add(MenuItem::withAction("Quit Rudder", [] { Apps::quit(); }));
         return menu;
+    }
+
+    // Over the settings page, so closing the panel leaves the user in settings.
+    void revealPermissions(bool confirmReset)
+    {
+        reveal(true, confirmReset ? "tray-reset-permissions" : "tray-permissions");
+        panel.showPermissions(confirmReset);
     }
 
     // --- Hotkeys --------------------------------------------------------------
@@ -991,7 +1014,7 @@ struct RudderApp
     // chord is being recorded.
     void startKeyCapture()
     {
-        if (!platform::accessibilityTrusted(false))
+        if (!permissions::isAccessibilityTrusted())
             return;
 
         auto capture = platform::KeyCapture {};
@@ -1259,6 +1282,7 @@ struct RudderApp
         origin = platform::frontmostApp();
         screenRecordingCheckedThisSummon = false;
         panel.setFooterHint({});
+        panel.setScreenRecordingState(ScreenRecordingState::allowed);
         lateRaise.reset();
         focusedAtSummon = providers.focusedContexts();
         previewUndo.reset(focusedAtSummon);
@@ -1299,6 +1323,7 @@ struct RudderApp
         panelVisible = false;
         cycleGesture.endCycling();
         setCapturing(false);
+        panel.closePermissions();
         syncAccessibilityGate(false);
         stopKeyCapture();
         platform::stopWatchingWindows();
@@ -1331,7 +1356,7 @@ struct RudderApp
     // opens the pane right away.
     void syncAccessibilityGate(bool opening)
     {
-        auto trusted = platform::accessibilityTrusted(false);
+        auto trusted = permissions::isAccessibilityTrusted();
         auto gate = panelVisible && !trusted;
 
         panel.setAccessibilityGate(gate);
@@ -1343,7 +1368,7 @@ struct RudderApp
         }
 
         if (opening)
-            platform::openAccessibilitySettings();
+            permissions::openAccessibilitySettings();
 
         if (!accessibilityPoll)
             accessibilityPoll.emplace([this] { checkAccessibility(); }, 1);
@@ -1351,7 +1376,7 @@ struct RudderApp
 
     void checkAccessibility()
     {
-        if (!platform::accessibilityTrusted(false))
+        if (!permissions::isAccessibilityTrusted())
             return;
 
         logEvent("permissions.accessibility-granted");
@@ -1366,10 +1391,10 @@ struct RudderApp
     {
         logEvent("switcher.key-window", {{"is-key", isKey}});
 
-        // The unlock flow sends the user to System Settings and back; the
-        // panel waits for them instead of hiding.
+        // The unlock flow and the Permissions… panel send the user to System
+        // Settings and back; the panel waits for them instead of hiding.
         if (isKey || !window.isVisible() || panel.accessibilityGateShown()
-            || capturingKeys)
+            || panel.permissionsShown() || capturingKeys)
             return;
 
         Threads::callAsync(
@@ -1622,8 +1647,10 @@ struct RudderApp
             });
     }
 
-    // Checked at the first preview of each summon, so a grant given in System
-    // Settings counts from the next summon.
+    // Checked at the first preview of each summon. macOS gives a running
+    // Rudder a new Screen Recording grant only once it relaunches, so the
+    // footer and the preview pane's button lead to the Permissions… panel,
+    // which offers the relaunch.
     bool isScreenRecordingAllowedThisSummon()
     {
         if (screenRecordingCheckedThisSummon)
@@ -1633,13 +1660,31 @@ struct RudderApp
         screenRecordingAllowed = platform::screenRecordingAllowedRequestingOnce();
 
         if (!screenRecordingAllowed)
-        {
-            logEvent("preview.no-screen-recording");
-            panel.setFooterHint(
-                "Screen Recording lets Rudder preview windows (System Settings → Privacy)");
-        }
+            explainMissingScreenRecording();
 
         return screenRecordingAllowed;
+    }
+
+    void explainMissingScreenRecording()
+    {
+        const auto isWaitingForRelaunch =
+            pond::permissions::platform::isGrantedButWaitingForRelaunch(
+                pond::permissions::Kind::screenRecording);
+
+        logEvent("preview.no-screen-recording",
+                 {{"waiting-for-relaunch", isWaitingForRelaunch}});
+
+        if (isWaitingForRelaunch)
+        {
+            panel.setScreenRecordingState(ScreenRecordingState::waitingForRelaunch);
+            panel.setFooterHint("Screen Recording is on, but macOS gives it to Rudder only "
+                                "after a relaunch: press Relaunch Rudder on the right.");
+            return;
+        }
+
+        panel.setScreenRecordingState(ScreenRecordingState::missing);
+        panel.setFooterHint("Window previews need Screen Recording: press Allow Screen "
+                            "Recording on the right.");
     }
 
     // --- Favourites ---------------------------------------------------------------
@@ -2527,7 +2572,7 @@ struct RudderApp
                            bindings.rename,
                            bindings.cycle,
                            favouritesPath().str(),
-                           platform::accessibilityTrusted(false),
+                           permissions::isAccessibilityTrusted(),
                            settingsError});
     }
 
@@ -2753,24 +2798,36 @@ int snapshot(const std::string& directory)
             };
 
             save("panel.png");
-            panel.setPermissionsResettable(platform::canResetPermissions());
+            panel.setPermissionsResettable(permissions::canResetPermissions());
             panel.setAccessibilityGate(true);
             save("unlock.png");
         });
+}
+// The exit code of a command-line run that never starts the app: the crash
+// handler, `crashes`, `--snapshot` or `--reset-permissions`.
+std::optional<int> runCommandIfRequested(int argc, char* argv[])
+{
+    if (auto handlerExitCode = pondcrashreports::runCrashHandlerIfRequested(argc, argv))
+        return handlerExitCode;
+
+    if (auto crashesExitCode = pondcrashreports::runCrashesCommandIfRequested(
+            {.appName = "Rudder"}, argc, argv))
+        return crashesExitCode;
+
+    if (argc == 3 && std::string {argv[1]} == "--snapshot")
+        return snapshot(argv[2]);
+
+    if (argc >= 2 && std::string {argv[1]} == "--reset-permissions")
+        return permissions::resetPermissionsFromCommandLine({argv + 2, argv + argc});
+
+    return std::nullopt;
 }
 } // namespace
 
 int main(int argc, char* argv[])
 {
-    if (auto handlerExitCode = pondcrashreports::runCrashHandlerIfRequested(argc, argv))
-        return *handlerExitCode;
-
-    if (auto crashesExitCode = pondcrashreports::runCrashesCommandIfRequested(
-            {.appName = "Rudder"}, argc, argv))
-        return *crashesExitCode;
-
-    if (argc == 3 && std::string {argv[1]} == "--snapshot")
-        return snapshot(argv[2]);
+    if (auto commandExitCode = runCommandIfRequested(argc, argv))
+        return *commandExitCode;
 
     auto& claim = getRunningInstanceClaim();
 

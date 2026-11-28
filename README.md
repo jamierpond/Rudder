@@ -62,7 +62,7 @@ expected and wanted. The same goes for agents working in this repo: install as
 soon as the change is written.
 
 Rudder is an agent app: no Dock icon or taskbar button, a menu-bar / tray icon
-(Open, Settings…, Quit), and it registers itself to start at login (on Windows
+(Open, Settings…, on macOS Permissions… and Reset all permissions…, Quit), and it registers itself to start at login (on Windows
 under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). Launching it again
 while it runs opens the panel.
 
@@ -75,13 +75,22 @@ On macOS, Accessibility, for the live preview, window rows and the keyboard whil
 panel is up. Without it the panel shows an unlock overlay: drag the Rudder
 icon into System Settings › Privacy & Security › Accessibility and switch it
 on. Every dev build is ad-hoc signed with a new cdhash, so `just run` resets
-the grant first.
+Accessibility and Screen Recording first. The grants belong to the bundle id
+`audio.pond.rudder`, which dev builds share with the installed Rudder, so
+`just run` resets the installed Rudder's grants too.
 
 On macOS, Screen Recording, for the preview snapshots: while the panel is up,
 Rudder shows a captured image of the selected window at its place behind the
 panel, and never brings the real window forward. macOS asks for the grant the
-first time a preview needs it. Without it the panel works the same with no
-snapshots, and its footer says so.
+first time a preview needs it, and gives it to a running Rudder only after a
+relaunch. Without it the panel works the same with no snapshots; the footer
+says so, and a button in the preview pane opens the Permissions… panel.
+
+The Permissions… panel (tray menu) lists both grants with their live state.
+It sets each one up, resets them all, and relaunches Rudder after a reset or
+once Screen Recording is on but not yet in force. From a shell,
+`Rudder --reset-permissions [service]` runs `tccutil reset <service>` (All
+when left out) for Rudder's bundle id.
 
 ## Keys
 
@@ -224,6 +233,9 @@ outputs are committed; rerun the script only when the art changes.
   to `rudder.log.1`. Read it first when something misbehaves.
 - `RUDDER_LOG=1` mirrors the same lines to stderr.
 - `Rudder --snapshot <dir>` renders the panel and the unlock overlay to PNGs.
+- `Rudder --reset-permissions [service]` resets Rudder's privacy grants
+  (tccutil service names such as `Accessibility` or `ScreenCapture`; All
+  when left out).
 - `Rudder crashes list` prints this machine's crash reports nobody has marked
   fixed, grouped by where they happened, newest first.
 

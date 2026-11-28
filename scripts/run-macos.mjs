@@ -1,6 +1,6 @@
 // Build, then launch Rudder.app. `--relaunch` restarts the current build
 // instead: no compile and no privacy reset, since the binary (and with it the
-// Accessibility grant) is unchanged.
+// Accessibility and Screen Recording grants) is unchanged.
 //
 // RUDDER_* variables in the caller's environment reach the app (`open` would
 // drop them), e.g. RUDDER_LOG=1 or the RUDDER_DEBUG_* hooks; with RUDDER_LOG
@@ -26,7 +26,7 @@ await main(async () => {
   await run('pkill', ['-x', 'Rudder'], { allowFail: true });
 
   if (!relaunch)
-    await resetDevPrivacyGrants(RUDDER);
+    await resetDevPrivacyGrants(RUDDER, join(BUILD_DIR, 'Rudder.app'));
 
   const args = [];
 

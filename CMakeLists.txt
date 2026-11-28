@@ -117,7 +117,6 @@ if (APPLE)
     add_library(RudderPlatform STATIC
             Platform/ContextServer.cpp
             Platform/ContextServer-macOS.mm
-            Platform/Permissions-macOS.mm
             Platform/Platform-macOS.mm
             Platform/QuickWindow-macOS.mm)
     target_link_libraries(RudderPlatform PRIVATE
@@ -125,7 +124,7 @@ if (APPLE)
             "-framework ApplicationServices"
             "-framework Carbon"
             "-weak_framework ScreenCaptureKit")
-    # The tamber-web ports (QuickWindow, Permissions) keep their original
+    # The tamber-web port (QuickWindow) keeps its original
     # manual retain/release; Rudder's own platform code is ARC.
     set_source_files_properties(Platform/Platform-macOS.mm Platform/ContextServer-macOS.mm
             PROPERTIES COMPILE_OPTIONS -fobjc-arc)
@@ -133,7 +132,6 @@ elseif (WIN32)
     add_library(RudderPlatform STATIC
             Platform/ContextServer.cpp
             Platform/ContextServer-Windows.cpp
-            Platform/Permissions-Windows.cpp
             Platform/Platform-Windows.cpp
             Platform/QuickWindow-Windows.cpp)
     target_link_libraries(RudderPlatform PRIVATE
@@ -154,9 +152,10 @@ add_executable(Rudder
         Source/Icon.cpp
         Source/Main.cpp
         Source/PanelDump.cpp
-        Source/PanelView.cpp)
+        Source/PanelView.cpp
+        Source/RudderPermissions.cpp)
 
-target_link_libraries(Rudder PRIVATE eacp-ui PondApp RudderSwitcher RudderPlatform SearchKeys SessionLog)
+target_link_libraries(Rudder PRIVATE eacp-ui PermissionsPanel PondApp RudderSwitcher RudderPlatform SearchKeys SessionLog)
 pond_add_version_library(RudderVersion)
 target_link_libraries(Rudder PRIVATE RudderVersion)
 pond_write_line_coverage(Rudder APP_NAME Rudder)
