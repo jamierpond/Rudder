@@ -62,8 +62,10 @@ public:
     std::map<std::string, std::string> focusedContexts() const;
 
     // Asks the owning app to switch to the context, and with `raise` to
-    // bring itself forward too. False when no provider is connected for it
-    // (the caller then just activates the app).
+    // bring itself forward too. Any id goes, pushed or not: rows listed from
+    // the app's own ordering (a CowTerm session, a Grazer history page) are
+    // never pushed. False when no provider is connected for it (the caller
+    // then just activates the app).
     bool activate(const std::string& appId,
                   const std::string& contextId,
                   bool raise = true) const;

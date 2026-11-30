@@ -63,7 +63,24 @@ auto tActivateSends = test("Providers/activate goes back over the connection") =
     check(sent == "tab-1" && raised);
     check(providers.activate("audio.pond.grazer", "tab-1", false));
     check(!raised);
-    check(!providers.activate("audio.pond.grazer", "tab-9"));
+};
+
+auto tOrderedRowReachesItsApp
+    = test("Providers/a row listed from the app's own ordering reaches the app though it was never pushed")
+    = []
+{
+    auto providers = ContextProviders {};
+    auto sent = std::vector<std::string> {};
+
+    providers.connect({"CowTerm", "audio.pond.cowterm", 7},
+                      [&](const std::string& id, bool) { sent.push_back(id); });
+    providers.setContexts("audio.pond.cowterm", {{"pane:1", "zsh", "", ""}});
+
+    check(providers.activate("audio.pond.cowterm", "session:/Users/jamiepond/projects/Grazer"));
+    check(providers.activate("audio.pond.cowterm", "place:jamie@tamby-windows:~/projects/Miro"));
+    check(sent
+          == std::vector<std::string> {"session:/Users/jamiepond/projects/Grazer",
+                                       "place:jamie@tamby-windows:~/projects/Miro"});
 };
 
 auto tCloseSends = test("Providers/close goes back to an app that closes contexts") = []

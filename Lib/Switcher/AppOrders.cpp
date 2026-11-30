@@ -26,6 +26,7 @@ RudderContext makeGrazerContext(const GoItem& row)
     context.url = row.url;
     context.open = isTab;
     context.focused = row.isCurrent;
+    context.onlyInHistory = row.kind == GoKind::history;
     return context;
 }
 

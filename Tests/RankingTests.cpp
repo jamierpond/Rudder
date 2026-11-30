@@ -732,6 +732,25 @@ auto tKeyStillCarriedIsntGone
           == std::vector<std::string> {"audio.pond.cowterm/repo:/p#branch:fix-login"});
 };
 
+auto tPlaceOpenedAsSessionIsntGone
+    = test("Ranking/a place that leaves the push because a session opened on it isn't gone") = []
+{
+    auto cowTerm = "audio.pond.cowterm";
+    auto place = pane("place:/Users/jamiepond/projects/Rudder",
+                      "Rudder",
+                      "main",
+                      "/Users/jamiepond/projects/Rudder",
+                      "/Users/jamiepond/projects/Rudder");
+    place.open = false;
+
+    // CowTerm restarting: its restored panes are pushed before their shells
+    // report a directory, and the places their sessions cover leave the push.
+    auto before = std::vector<RudderContext> {place};
+    auto after = std::vector<RudderContext> {pane("pane:c50c", "zsh", "", "", "")};
+
+    check(goneContextKeys(cowTerm, before, after).empty());
+};
+
 auto tMovedPaneIsntGone
     = test("Ranking/a pane that changed branch or directory isn't gone") = []
 {

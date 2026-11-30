@@ -9,6 +9,7 @@
 #include <Miro/Reflection/Serialize.h>
 #include <NanoTest/NanoTest.h>
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -118,6 +119,23 @@ std::vector<std::string> orderAsGrazersPaletteDoes(const grazer::PaletteRankingM
         ids.push_back(row.tabId >= 0 ? std::to_string(row.tabId) : "url:" + row.url);
     }
 
+    return ids;
+}
+
+// What Rudder lists of Grazer's rows: Grazer's palette order, except that a
+// page only in Grazer's history comes after its tabs and starred places.
+std::vector<std::string> orderAsRudderListsGrazersRows(const grazer::PaletteRankingMaterials& materials,
+                                                       const OrderingRequest& request)
+{
+    auto ids = orderAsGrazersPaletteDoes(materials, request);
+    auto isHistoryPage = [&materials](const std::string& id)
+    {
+        return std::any_of(materials.history.begin(),
+                           materials.history.end(),
+                           [&id](const grazer::HistoryEntry& entry) { return id == "url:" + entry.url; });
+    };
+
+    std::stable_partition(ids.begin(), ids.end(), [&](const std::string& id) { return !isHistoryPage(id); });
     return ids;
 }
 
@@ -256,7 +274,7 @@ auto tCowTermOrderThroughProtocol = test("AppOrders/CowTerm's rows come in CowTe
               "typed: " + typed);
 };
 
-auto tPanelKeepsEachAppsOrder = test("AppOrders/the panel lists each app's rows in the app's order, whatever Rudder's own usage says") = []
+auto tPanelKeepsEachAppsOrder = test("AppOrders/the panel lists each app's rows in the app's order, history pages last, whatever Rudder's own usage says") = []
 {
     auto providers = makeProvidersWithMaterials();
     auto all = makeAllRows();
@@ -270,11 +288,45 @@ auto tPanelKeepsEachAppsOrder = test("AppOrders/the panel lists each app's rows 
         auto appOrders = providers.orderContextsByApp(request);
         auto listed = listContextIdsByApp(rankItems(all, typed, makeDisagreeingUsage(request, appOrders)));
 
-        check(listed[grazerId] == orderAsGrazersPaletteDoes(makeGrazerMaterials(), request),
+        check(listed[grazerId] == orderAsRudderListsGrazersRows(makeGrazerMaterials(), request),
               "Grazer, typed: " + typed);
         check(listed[cowTermId] == orderAsCowTermsPaletteDoes(makeCowTermMaterials(), request),
               "CowTerm, typed: " + typed);
     }
+};
+
+auto tHistoryPageNeverLeads = test("AppOrders/a page only in Grazer's history comes after every open tab and every other row, even one Rudder learned") = []
+{
+    auto materials = grazer::PaletteRankingMaterials {};
+    materials.tabs = {{.tabId = 8, .title = "(20) Shelved - YouTube", .url = "https://www.youtube.com/watch?v=1"}};
+    materials.stampsByNormalizedUrl = {{"cloud.google.com/sdk/auth_success", {nowMs - minuteMs, 4.3}}};
+    materials.history = {{"https://cloud.google.com/sdk/auth_success",
+                          "You are now authenticated with the gcloud CLI!",
+                          nowMs - minuteMs,
+                          1}};
+
+    auto providers = ContextProviders {};
+    providers.connect({"Grazer", grazerId, 1}, [](auto&, bool) {});
+    providers.setAppOrdering({grazerId, sendThroughProtocol(materials, grazer::paletteRankingMaterialsName)});
+
+    auto youTubeMusic = makeApp("com.example.youtube-music", "YouTube Music");
+    auto all = std::vector<RudderItem> {makeApp(grazerId, "Grazer"), youTubeMusic};
+    auto request = OrderingRequest {"you", nowMs};
+    auto historyPageKey = std::string {grazerId} + "/url:https://cloud.google.com/sdk/auth_success";
+    auto learned = std::vector<frecencysearch::LearnedPick> {{"you", historyPageKey, 3, nowMs}};
+    auto usage = SearchUsage {[](const std::string&) { return 0.0; },
+                              learned,
+                              providers.orderContextsByApp(request)};
+
+    auto ids = std::vector<std::string> {};
+
+    for (auto& row: rankItems(all, "you", usage))
+        ids.push_back(row.id);
+
+    check(ids
+          == std::vector<std::string> {"com.example.youtube-music",
+                                       "audio.pond.grazer/8",
+                                       historyPageKey});
 };
 
 auto tAppWithoutMaterials = test("AppOrders/an app that hands Rudder no materials keeps Rudder's own order") = []

@@ -61,13 +61,18 @@ void putAppsRowsInItsOrder(std::vector<Row>& rows, const AppOrderedContexts::val
             appRows.push_back(rows[index]);
         }
 
-    std::stable_sort(appRows.begin(),
-                     appRows.end(),
-                     [&](const Row& first, const Row& second)
-                     {
-                         return positionById.at(readItem(first).contextId)
-                                < positionById.at(readItem(second).contextId);
-                     });
+    auto isBeforeInAppsOrder = [&](const Row& first, const Row& second)
+    {
+        auto& firstItem = readItem(first);
+        auto& secondItem = readItem(second);
+
+        if (firstItem.onlyInHistory != secondItem.onlyInHistory)
+            return secondItem.onlyInHistory;
+
+        return positionById.at(firstItem.contextId) < positionById.at(secondItem.contextId);
+    };
+
+    std::stable_sort(appRows.begin(), appRows.end(), isBeforeInAppsOrder);
 
     for (std::size_t slot = 0; slot < places.size(); ++slot)
         rows[places[slot]] = std::move(appRows[slot]);
@@ -106,6 +111,7 @@ RudderItem makeContextRow(const RudderItem& app, const RudderContext& context)
     row.branch = context.branch;
     row.repo = context.repo;
     row.contextPath = context.path;
+    row.onlyInHistory = context.onlyInHistory;
 
     // A place that isn't open yet reads like a closed app and, like one, is
     // never previewed: activating it may open something.
@@ -128,6 +134,12 @@ std::string stableKey(const std::string& appId,
         return appId + "/path:" + path;
 
     return appId + "/" + id;
+}
+
+bool hasOpenContextLeftThePush(const RudderContext& context,
+                               const std::unordered_set<std::string>& idsPushedNow)
+{
+    return context.open && !idsPushedNow.contains(context.id);
 }
 } // namespace
 
@@ -152,7 +164,7 @@ std::vector<std::string> goneContextKeys(const std::string& appId,
     auto gone = std::vector<std::string> {};
 
     for (auto& context: before)
-        if (!ids.contains(context.id))
+        if (hasOpenContextLeftThePush(context, ids))
             if (auto key = contextKey(appId, context); kept.insert(key).second)
                 gone.push_back(std::move(key));
 
@@ -627,6 +639,10 @@ std::vector<MatchedItem> matchItems(const std::vector<RudderItem>& all,
                      rankedRows.end(),
                      [](const RankedRow& first, const RankedRow& second)
                      { return frecencysearch::shouldRankBefore(first.facts, second.facts); });
+
+    std::stable_partition(rankedRows.begin(),
+                          rankedRows.end(),
+                          [](const RankedRow& ranked) { return !ranked.row.item.onlyInHistory; });
 
     auto matched = std::vector<MatchedItem> {};
 

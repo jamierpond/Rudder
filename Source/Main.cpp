@@ -1583,7 +1583,7 @@ struct RudderApp
         auto switchedContext = false;
 
         if (auto request = contextRequestFor(item, ContextPhase::preview))
-            if (providers.activate(item.appId, request->contextId, request->raise))
+            if (activateContext(item.appId, request->contextId, request->raise))
             {
                 previewUndo.previewed(item.appId);
                 switchedContext = true;
@@ -2105,6 +2105,19 @@ struct RudderApp
         return hello.bundleId;
     }
 
+    // Every activate Rudder sends a provider, logged with the exact id, so a
+    // pick can be matched to what the app did with it.
+    bool activateContext(const std::string& appId, const std::string& contextId, bool raise)
+    {
+        auto sent = providers.activate(appId, contextId, raise);
+        logEvent("provider.activate",
+                 {{"app", appId},
+                  {"context", contextId},
+                  {"raise", raise ? "yes" : "no"},
+                  {"sent", sent ? "yes" : "no-provider"}});
+        return sent;
+    }
+
     // Contexts that are gone -- closed from Rudder or in their app, expired,
     // or only ever named by an id their app won't keep -- lose their
     // frecency, their recency and their rename. Otherwise a context that
@@ -2435,7 +2448,7 @@ struct RudderApp
         // A context goes to its provider as a raising `activate`; the app is
         // activated either way so the context's window comes forward.
         if (auto request = contextRequestFor(item, ContextPhase::commit))
-            providers.activate(item.appId, request->contextId, request->raise);
+            activateContext(item.appId, request->contextId, request->raise);
 
         auto app = findRunningNow(item.appId);
 
@@ -2492,7 +2505,7 @@ struct RudderApp
 
         // Apps whose contexts were previewed go back to the one they showed.
         for (auto& [appId, contextId]: previewUndo.undo())
-            providers.activate(appId, contextId, false);
+            activateContext(appId, contextId, false);
 
         if (!origin.id.empty())
             lateRaise.closedOnto(origin.id, uptime());

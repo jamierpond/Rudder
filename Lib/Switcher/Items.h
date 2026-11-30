@@ -44,7 +44,11 @@ struct RudderContext
     // provider. Shown as the title, and matched as well as the branch.
     std::string name;
 
-    MIRO_REFLECT(id, title, subtitle, url, kind, open, path, branch, repo, focused, name)
+    // A page its app only has in its history (Grazer's): not an open tab, not
+    // starred. Listed after every other row, never as a likely first pick.
+    bool onlyInHistory = false;
+
+    MIRO_REFLECT(id, title, subtitle, url, kind, open, path, branch, repo, focused, name, onlyInHistory)
 };
 
 // One row in the panel. kind "app" is a running app (id = appId = its bundle
@@ -80,6 +84,9 @@ struct RudderItem
     std::string repo;
     std::string contextPath;
 
+    // Its RudderContext's onlyInHistory.
+    bool onlyInHistory = false;
+
     MIRO_REFLECT(kind,
                  id,
                  title,
@@ -94,6 +101,7 @@ struct RudderItem
                  openWith,
                  branch,
                  repo,
-                 contextPath)
+                 contextPath,
+                 onlyInHistory)
 };
 } // namespace rudder

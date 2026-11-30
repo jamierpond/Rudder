@@ -37,7 +37,9 @@ RudderItem makeContextRow(const RudderItem& app, const RudderContext& context);
 // (from Rudder or in the app), or expired. A key some context in `after`
 // still carries (another pane on the branch, its unopened place) isn't
 // gone, and neither is the old key of a context that only moved (a pane
-// that cd'd or checked out another branch keeps its id). Each key once.
+// that cd'd or checked out another branch keeps its id). A place that isn't
+// open never goes: it leaves the push when a session opens on it, and CowTerm
+// pushes that session's panes before they report a directory. Each key once.
 std::vector<std::string> goneContextKeys(const std::string& appId,
                                          const std::vector<RudderContext>& before,
                                          const std::vector<RudderContext>& after);

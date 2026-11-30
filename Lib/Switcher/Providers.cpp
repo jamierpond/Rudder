@@ -82,16 +82,7 @@ bool ContextProviders::activate(const std::string& appId,
 {
     auto found = providers.find(appId);
 
-    if (found == providers.end())
-        return false;
-
-    auto& contexts = found->second.contexts;
-    auto known = std::any_of(contexts.begin(),
-                             contexts.end(),
-                             [&](const RudderContext& context)
-                             { return context.id == contextId; });
-
-    if (!known || !found->second.send)
+    if (found == providers.end() || !found->second.send)
         return false;
 
     found->second.send(contextId, raise);
