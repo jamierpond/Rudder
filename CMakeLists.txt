@@ -96,6 +96,7 @@ add_library(RudderSwitcher STATIC
         Lib/Switcher/LearnedPickStore.cpp
         Lib/Switcher/LineEdit.cpp
         Lib/Switcher/ListedRows.cpp
+        Lib/Switcher/MaterialsRequests.cpp
         Lib/Switcher/Mru.cpp
         Lib/Switcher/PanelFrame.cpp
         Lib/Switcher/Providers.cpp

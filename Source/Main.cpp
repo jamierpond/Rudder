@@ -11,6 +11,7 @@
 #include "Icon.h"
 #include "Keybinding.h"
 #include "ListedRows.h"
+#include "MaterialsRequests.h"
 #include "Mru.h"
 #include "PanelDump.h"
 #include "PanelFrame.h"
@@ -793,6 +794,8 @@ struct RudderApp
         {
             if (panelVisible)
                 return;
+
+            askProviderThatLeftTheFront(app.id);
 
             if (auto target = lateRaise.activated(app.id, uptime()))
             {
@@ -2078,7 +2081,27 @@ struct RudderApp
         for (auto& [appId, connection]: providerConnection)
             contextServer.send(connection, protocol::RankingMaterialsRequest {});
 
-        logEvent("provider.materials-asked", {{"apps", providerConnection.size()}});
+        logEvent("provider.materials-asked", {{"apps", providerConnection.size()}, {"why", "summon"}});
+    }
+
+    // Grazer and CowTerm change what they show while Rudder is hidden; asking
+    // as one leaves the front means a summon then Enter already has its rows
+    // as they were when Jamie left it.
+    void askProviderThatLeftTheFront(const std::string& activatedAppId)
+    {
+        auto providerAppIds = std::set<std::string> {};
+
+        for (auto& [appId, connection]: providerConnection)
+            providerAppIds.insert(appId);
+
+        auto leaving = findProviderThatLeftTheFront(frontAppIdWhileHidden, activatedAppId, providerAppIds);
+        frontAppIdWhileHidden = activatedAppId;
+
+        if (!leaving)
+            return;
+
+        contextServer.send(providerConnection[*leaving], protocol::RankingMaterialsRequest {});
+        logEvent("provider.materials-asked", {{"apps", 1}, {"app", *leaving}, {"why", "left-front"}});
     }
 
     void takeRankingMaterials(int connection, protocol::RankingMaterials reply)
@@ -2088,9 +2111,14 @@ struct RudderApp
         if (app == connectionApps.end() || providerConnection[app->second] != connection)
             return;
 
-        logEvent("provider.materials", {{"app", app->second}, {"ordering", reply.ordering}});
+        auto parseStart = uptime();
+        auto ordering = readAppOrdering(app->second, reply);
+        logEvent("provider.materials",
+                 {{"app", app->second},
+                  {"ordering", reply.ordering},
+                  {"parse-ms", millis(uptime() - parseStart)}});
 
-        if (auto ordering = readAppOrdering(app->second, reply))
+        if (ordering)
             providers.setAppOrdering({app->second, std::move(*ordering)});
     }
 
@@ -2724,6 +2752,8 @@ struct RudderApp
     std::map<int, std::string> connectionApps;
     std::map<int, protocol::Hello> connectionHellos;
     std::map<std::string, int> providerConnection;
+    // The app in front as Rudder last saw it activate with the panel hidden.
+    std::string frontAppIdWhileHidden;
     PanelDump panelDump {getPanelDumpDirectory()};
     PanelDumpReason dumpReason = PanelDumpReason::refresh;
     std::optional<Threads::Timer> accessibilityPoll;

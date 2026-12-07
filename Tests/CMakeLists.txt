@@ -12,6 +12,7 @@ add_executable(RudderTests
         FrecencyTests.cpp
         KeybindingTests.cpp
         LineEditTests.cpp
+        MaterialsRequestsTests.cpp
         MruTests.cpp
         PanelFrameTests.cpp
         ProtocolTests.cpp
