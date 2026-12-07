@@ -83,12 +83,12 @@ term::PaletteRankingMaterials makeCowTermMaterials()
 // What the app does: encode its materials into a protocol line. What Rudder
 // does: decode the line and read the materials.
 template <typename Materials>
-AppOrdering sendThroughProtocol(const Materials& materials, const char* ordering)
+AppOrdering sendThroughProtocol(const std::string& appId, const Materials& materials, const char* ordering)
 {
     auto line = protocol::encode(protocol::RankingMaterials {ordering, Miro::toJSON(materials)});
     auto message = protocol::decode(line);
     auto* reply = message ? std::get_if<protocol::RankingMaterials>(&*message) : nullptr;
-    auto read = reply ? readAppOrdering(*reply) : std::nullopt;
+    auto read = reply ? readAppOrdering(appId, *reply) : std::nullopt;
     return read.value_or(AppOrdering {});
 }
 
@@ -237,9 +237,9 @@ ContextProviders makeProvidersWithMaterials()
     providers.connect({"Grazer", grazerId, 1}, [](auto&, bool) {});
     providers.connect({"CowTerm", cowTermId, 2}, [](auto&, bool) {});
     providers.setAppOrdering(
-        {grazerId, sendThroughProtocol(makeGrazerMaterials(), grazer::paletteRankingMaterialsName)});
+        {grazerId, sendThroughProtocol(grazerId, makeGrazerMaterials(), grazer::paletteRankingMaterialsName)});
     providers.setAppOrdering(
-        {cowTermId, sendThroughProtocol(makeCowTermMaterials(), term::paletteRankingMaterialsName)});
+        {cowTermId, sendThroughProtocol(cowTermId, makeCowTermMaterials(), term::paletteRankingMaterialsName)});
     return providers;
 }
 
@@ -254,14 +254,34 @@ std::vector<std::string> listIds(const std::vector<RudderContext>& contexts)
 }
 } // namespace
 
-auto tGrazerOrderThroughProtocol = test("AppOrders/Grazer's rows come in Grazer's palette order through the protocol") = []
+auto tGrazerOrderThroughProtocol = test("AppOrders/summoned over Grazer, Grazer's rows come in Grazer's palette order through the protocol") = []
 {
     auto providers = makeProvidersWithMaterials();
 
     for (auto& typed: typedTexts)
-        check(listIds(providers.orderContextsByApp({typed, nowMs})[grazerId])
+        check(listIds(providers.orderContextsByApp({typed, nowMs, grazerId})[grazerId])
                   == orderAsGrazersPaletteDoes(makeGrazerMaterials(), {typed, nowMs}),
               "typed: " + typed);
+};
+
+auto tGrazerCurrentTabOverAnotherApp = test("AppOrders/summoned over another app, Grazer's current tab is ordered like any other tab and stays focused") = []
+{
+    auto providers = makeProvidersWithMaterials();
+    auto materialsWithNoCurrentTab = makeGrazerMaterials();
+
+    for (auto& tab: materialsWithNoCurrentTab.tabs)
+        tab.isCurrent = false;
+
+    for (auto& typed: typedTexts)
+    {
+        auto contexts = providers.orderContextsByApp({typed, nowMs, cowTermId})[grazerId];
+
+        check(listIds(contexts) == orderAsGrazersPaletteDoes(materialsWithNoCurrentTab, {typed, nowMs}),
+              "typed: " + typed);
+
+        for (auto& context: contexts)
+            check(context.focused == (context.id == "4"), "focused, typed: " + typed + ", row " + context.id);
+    }
 };
 
 auto tCowTermOrderThroughProtocol = test("AppOrders/CowTerm's rows come in CowTerm's palette order through the protocol") = []
@@ -284,7 +304,7 @@ auto tPanelKeepsEachAppsOrder = test("AppOrders/the panel lists each app's rows 
         if (typed.empty())
             continue;
 
-        auto request = OrderingRequest {typed, nowMs};
+        auto request = OrderingRequest {typed, nowMs, grazerId};
         auto appOrders = providers.orderContextsByApp(request);
         auto listed = listContextIdsByApp(rankItems(all, typed, makeDisagreeingUsage(request, appOrders)));
 
@@ -307,7 +327,7 @@ auto tHistoryPageNeverLeads = test("AppOrders/a page only in Grazer's history co
 
     auto providers = ContextProviders {};
     providers.connect({"Grazer", grazerId, 1}, [](auto&, bool) {});
-    providers.setAppOrdering({grazerId, sendThroughProtocol(materials, grazer::paletteRankingMaterialsName)});
+    providers.setAppOrdering({grazerId, sendThroughProtocol(grazerId, materials, grazer::paletteRankingMaterialsName)});
 
     auto youTubeMusic = makeApp("com.example.youtube-music", "YouTube Music");
     auto all = std::vector<RudderItem> {makeApp(grazerId, "Grazer"), youTubeMusic};
@@ -364,28 +384,44 @@ auto tPanelWithoutAnyMaterials = test("AppOrders/with no materials at all the pa
     }
 };
 
-auto tBrowseKeepsGrazersOrder = test("AppOrders/with nothing typed Grazer's recent tabs come in Grazer's order") = []
+namespace
 {
-    auto providers = makeProvidersWithMaterials();
-    auto all = makeAllRows();
+// Rudder saw Grazer's tab 2 last, then 1, then 4.
+Recency makeRecencyWithGrazerTabStamps(const std::string& frontAppId, const AppOrderedContexts& appOrders)
+{
     auto stamps = std::map<std::string, std::int64_t> {{std::string {grazerId} + "/2", nowMs - minuteMs},
                                                        {std::string {grazerId} + "/1", nowMs - 2 * minuteMs},
                                                        {std::string {grazerId} + "/4", nowMs - 3 * minuteMs}};
-    auto recency = Recency {[&stamps](const std::string& key)
-                            {
-                                auto found = stamps.find(key);
-                                return found == stamps.end() ? std::int64_t {0} : found->second;
-                            },
-                            nowMs,
-                            otherAppId,
-                            providers.orderContextsByApp({{}, nowMs})};
+    return {[stamps](const std::string& key)
+            {
+                auto found = stamps.find(key);
+                return found == stamps.end() ? std::int64_t {0} : found->second;
+            },
+            nowMs,
+            frontAppId,
+            appOrders};
+}
+} // namespace
 
-    auto rows = rankItems(all, "", {}, recency);
+auto tBrowseKeepsGrazersOrder = test("AppOrders/summoned over Grazer with nothing typed, Grazer's recent tabs come in Grazer's order, the current tab last") = []
+{
+    auto providers = makeProvidersWithMaterials();
+    auto recency = makeRecencyWithGrazerTabStamps(grazerId, providers.orderContextsByApp({{}, nowMs, grazerId}));
+    auto rows = rankItems(makeAllRows(), "", {}, recency);
 
     check(listContextIdsByApp(rows)[grazerId] == std::vector<std::string> {"1", "2", "4"});
 };
 
+auto tBrowseFromAnotherAppLeadsWithTabJustLeft = test("AppOrders/summoned over another app with nothing typed, the Grazer tab Jamie just left leads Grazer's rows") = []
+{
+    auto providers = makeProvidersWithMaterials();
+    auto recency = makeRecencyWithGrazerTabStamps(cowTermId, providers.orderContextsByApp({{}, nowMs, cowTermId}));
+    auto rows = rankItems(makeAllRows(), "", {}, recency);
+
+    check(listContextIdsByApp(rows)[grazerId] == std::vector<std::string> {"4", "1", "2"});
+};
+
 auto tUnknownOrdering = test("AppOrders/materials for an ordering Rudder doesn't know are not read") = []
 {
-    check(!readAppOrdering({"someone-elses-palette", Miro::JSON {Miro::Json::Object {}}}));
+    check(!readAppOrdering(otherAppId, {"someone-elses-palette", Miro::JSON {Miro::Json::Object {}}}));
 };

@@ -2089,7 +2089,7 @@ struct RudderApp
 
         logEvent("provider.materials", {{"app", app->second}, {"ordering", reply.ordering}});
 
-        if (auto ordering = readAppOrdering(reply))
+        if (auto ordering = readAppOrdering(app->second, reply))
             providers.setAppOrdering({app->second, std::move(*ordering)});
     }
 
@@ -2360,7 +2360,7 @@ struct RudderApp
         auto usage = [this, now](const std::string& key) { return frecency.frecency(key, now); };
         return {usage,
                 learnedPicks.findPicksForQuery(typed, now),
-                providers.orderContextsByApp({typed, now})};
+                providers.orderContextsByApp({typed, now, frontAppId})};
     }
 
     // The empty query's recency: the app summoned over on top, then by stamp.
@@ -2371,7 +2371,7 @@ struct RudderApp
                 { return key == frontAppId ? INT64_MAX : mru.lastUsed(key); },
                 now,
                 frontAppId,
-                providers.orderContextsByApp({{}, now})};
+                providers.orderContextsByApp({{}, now, frontAppId})};
     }
 
     // Enter or a click on a row: what frecency counts. Not a preview, and not
