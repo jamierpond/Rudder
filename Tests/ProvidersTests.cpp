@@ -267,23 +267,77 @@ auto tFocusedContexts = test("Providers/each provider's focused context, if it s
     check(focused["audio.pond.grazer"] == "tab-2");
 };
 
-auto tEscUndoesPreviews = test("Providers/Esc puts previewed apps back on their context")
+using AppAndContext = std::pair<std::string, std::string>;
+
+namespace
+{
+// Summoned with CowTerm on pane 1 and Grazer on tab 2; previews then moved both.
+PreviewUndo makeUndoAfterPreviewingCowTermAndGrazer()
+{
+    auto undo = PreviewUndo {};
+    undo.reset({{"audio.pond.cowterm", "pane:1"}, {"audio.pond.grazer", "tab-2"}});
+    undo.previewed("audio.pond.cowterm");
+    undo.previewed("audio.pond.grazer");
+    return undo;
+}
+
+RudderItem makePickedRow(const std::string& kind, const std::string& appId)
+{
+    auto row = RudderItem {};
+    row.kind = kind;
+    row.appId = appId;
+    return row;
+}
+} // namespace
+
+auto tCloseUndoesPreviews = test("Providers/closing with nothing picked puts each previewed app back on its context, once")
     = []
 {
     auto undo = PreviewUndo {};
     undo.reset({{"audio.pond.cowterm", "pane:1"}, {"audio.pond.grazer", "tab-2"}});
 
-    check(undo.undo().empty(), "nothing previewed, nothing to undo");
+    check(undo.takeUndo().empty(), "nothing previewed, nothing to undo");
 
     undo.previewed("audio.pond.cowterm");
     undo.previewed("audio.pond.cowterm");
     undo.previewed("org.no.focus");
 
-    auto back = undo.undo();
+    auto back = undo.takeUndo();
 
     check(back.size() == 1, "once per app; an app with no focused context can't go back");
-    check(back.front() == std::pair<std::string, std::string> {"audio.pond.cowterm", "pane:1"});
+    check(back.front() == AppAndContext {"audio.pond.cowterm", "pane:1"});
+    check(undo.takeUndo().empty(), "taken once, not sent again");
 
+    undo.previewed("audio.pond.cowterm");
     undo.reset({});
-    check(undo.undo().empty(), "a new summon forgets");
+    check(undo.takeUndo().empty(), "a new summon forgets");
+};
+
+auto tPickElsewhereUndoesPreviews = test("Providers/a pick outside the previewed apps, a web row included, puts every previewed app back")
+    = []
+{
+    for (auto& picked: {makePickedRow("web", ""),
+                        makePickedRow("favourite", ""),
+                        makePickedRow("context", "com.example.notes"),
+                        makePickedRow("app", "audio.pond.grazer")})
+    {
+        auto undo = makeUndoAfterPreviewingCowTermAndGrazer();
+        auto back = undo.takeUndoBeforeOpening(picked);
+
+        check(back
+                  == std::vector<AppAndContext> {{"audio.pond.cowterm", "pane:1"},
+                                                 {"audio.pond.grazer", "tab-2"}},
+              "picked a " + picked.kind + " row of '" + picked.appId + "'");
+        check(undo.takeUndo().empty(), "the hide after the pick sends nothing again");
+    }
+};
+
+auto tPickOfPreviewedAppsContext = test("Providers/a pick of a previewed app's own context leaves that app to the pick and puts the others back")
+    = []
+{
+    auto undo = makeUndoAfterPreviewingCowTermAndGrazer();
+    auto back = undo.takeUndoBeforeOpening(makePickedRow("context", "audio.pond.grazer"));
+
+    check(back == std::vector<AppAndContext> {{"audio.pond.cowterm", "pane:1"}});
+    check(undo.takeUndo().empty(), "the hide after the pick sends nothing, Grazer included");
 };

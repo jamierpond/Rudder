@@ -136,7 +136,7 @@ void PreviewUndo::previewed(const std::string& appId)
     moved.insert(appId);
 }
 
-std::vector<std::pair<std::string, std::string>> PreviewUndo::undo() const
+std::vector<std::pair<std::string, std::string>> PreviewUndo::takeUndo()
 {
     auto back = std::vector<std::pair<std::string, std::string>> {};
 
@@ -144,7 +144,16 @@ std::vector<std::pair<std::string, std::string>> PreviewUndo::undo() const
         if (auto found = focused.find(appId); found != focused.end())
             back.emplace_back(appId, found->second);
 
+    moved.clear();
     return back;
+}
+
+std::vector<std::pair<std::string, std::string>> PreviewUndo::takeUndoBeforeOpening(const RudderItem& picked)
+{
+    if (picked.kind == "context")
+        moved.erase(picked.appId);
+
+    return takeUndo();
 }
 
 void LateRaiseGuard::reset()

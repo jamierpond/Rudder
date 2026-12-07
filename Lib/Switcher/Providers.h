@@ -112,10 +112,11 @@ struct ContextRequest
 
 std::optional<ContextRequest> contextRequestFor(const RudderItem& item, ContextPhase phase);
 
-// Esc puts the screen back, and that includes the apps whose contexts were
-// previewed: each one goes back to the context it said was focused when the
-// panel opened. An app that marked none can't be put back and stays on the
-// last previewed context.
+// A preview really switches a provider app to the previewed context, so the
+// panel closing by any route (Esc, a pick, a click outside) puts every app a
+// preview moved back on the context it said was focused when the panel
+// opened, unless the pick is one of that app's own contexts. An app that
+// marked none can't be put back and stays on the last previewed context.
 class PreviewUndo
 {
 public:
@@ -125,8 +126,14 @@ public:
     // A preview switched `appId` to one of its contexts.
     void previewed(const std::string& appId);
 
-    // {appId, contextId} to send as preview (non-raising) activates.
-    std::vector<std::pair<std::string, std::string>> undo() const;
+    // The panel closing with nothing picked: {appId, contextId} to send as
+    // preview (non-raising) activates. Taking it clears it, so none goes twice.
+    std::vector<std::pair<std::string, std::string>> takeUndo();
+
+    // The panel closing onto `picked`: as takeUndo, except the app `picked`
+    // is a context of, which the pick moves itself. Sent before anything the
+    // pick opens, so a tab it opens in a previewed app ends up showing.
+    std::vector<std::pair<std::string, std::string>> takeUndoBeforeOpening(const RudderItem& picked);
 
 private:
     std::map<std::string, std::string> focused;

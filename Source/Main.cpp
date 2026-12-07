@@ -1329,6 +1329,7 @@ struct RudderApp
         platform::stopWatchingWindows();
         platform::removePreviewSnapshot();
         previewedId.clear();
+        putPreviewedAppsBack(previewUndo.takeUndo());
 
         // Deferred on macOS: hiding a key panel while the app is active
         // promotes another window; deactivation must land first.
@@ -2398,7 +2399,14 @@ struct RudderApp
         recordPickUsage(item, now);
 
         recordPickedPlace(item, now);
+        putPreviewedAppsBack(previewUndo.takeUndoBeforeOpening(item));
         openItem(item);
+    }
+
+    void putPreviewedAppsBack(const std::vector<std::pair<std::string, std::string>>& contextsToShowAgain)
+    {
+        for (auto& [appId, contextId]: contextsToShowAgain)
+            activateContext(appId, contextId, false);
     }
 
     void recordPickedPlace(const RudderItem& item, std::int64_t now)
@@ -2502,10 +2510,6 @@ struct RudderApp
         // one (anything but its own app row): hand focus back to the origin.
         auto previewed = !previewedId.empty() && previewedId != frontAppId;
         hidePanel();
-
-        // Apps whose contexts were previewed go back to the one they showed.
-        for (auto& [appId, contextId]: previewUndo.undo())
-            activateContext(appId, contextId, false);
 
         if (!origin.id.empty())
             lateRaise.closedOnto(origin.id, uptime());
